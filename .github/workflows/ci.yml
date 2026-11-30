@@ -47,45 +47,49 @@ jobs:
           path: /tmp/image.tar.gz
           retention-days: 1
   deploy:
+    name: Deploy tested image to EC2
     if: github.ref == 'refs/heads/main' && vars.DEPLOY_EC2 == 'true'
     needs: verify
-    concurrency: modelserve-ec2
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      packages: write
-    env:
-      HOST: ${{ secrets.EC2_HOST }}
-      LOGIN: ${{ secrets.EC2_USER }}
+    runs-on: [self-hosted, linux, x64, modelserve-ec2]
+    timeout-minutes: 15
+    concurrency:
+      group: modelserve-ec2
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: tested-image
-      - name: Publish the verified image
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/modelserve
+      - name: Deploy and verify on EC2
+        shell: bash
         run: |
-          docker load -i image.tar.gz
-          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/modelserve:${GITHUB_SHA}"
-          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker tag modelserve:ci "$image"
-          docker push "$image"
-          echo "API_IMAGE=$image" >> "$GITHUB_ENV"
-      - name: Deploy and smoke test
-        env:
-          KEY: ${{ secrets.EC2_SSH_KEY }}
-          HOST_KEYS: ${{ secrets.EC2_KNOWN_HOSTS }}
-        run: |
-          install -d -m 700 ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/id_ed25519
-          chmod 600 ~/.ssh/id_ed25519
-          printf '%s\n' "$HOST_KEYS" > ~/.ssh/known_hosts
-          scp docker-compose.yml "$LOGIN@$HOST:modelserve/docker-compose.yml"
-          ssh "$LOGIN@$HOST" "cd modelserve && API_IMAGE='$API_IMAGE' bash -se" <<'REMOTE'
-          docker compose pull
-          docker compose up -d --no-build
-          docker compose wait register
-          curl -fsS --retry 20 --retry-all-errors --retry-delay 2 localhost:8000/ready
-          curl -fsS -H 'Content-Type: application/json' -d '{"tenure_months":12,"monthly_spend":80,"support_tickets":2,"active_days":18,"late_payments":1}' 'localhost:8000/predict?version=v2'
-          REMOTE
+          set -euo pipefail
+          deploy_dir="$HOME/modelserve"
+          test -s "$deploy_dir/.env" || { echo "Missing $deploy_dir/.env"; exit 1; }
+          sudo -n docker info >/dev/null
+
+          archive="$RUNNER_TEMP/modelserve/image.tar.gz"
+          image="modelserve:$GITHUB_SHA"
+          sudo -n docker load -i "$archive"
+          rm -- "$archive"
+          sudo -n docker image tag modelserve:ci "$image"
+
+          install -m 644 "$GITHUB_WORKSPACE/docker-compose.yml" "$deploy_dir/docker-compose.yml"
+          cd "$deploy_dir"
+          compose() { sudo -n env API_IMAGE="$image" docker compose "$@"; }
+          trap 'status=$?; if [ "$status" -ne 0 ]; then compose ps -a; compose logs --tail=40 api mlflow register; fi' EXIT
+
+          compose up -d --no-build postgres api mlflow register
+          compose wait register
+          curl -fsS --max-time 10 --retry 20 --retry-all-errors --retry-delay 2 http://127.0.0.1:8000/ready
+          echo
+          curl -fsS -H 'Content-Type: application/json' \
+            -d '{"tenure_months":12,"monthly_spend":80,"support_tickets":2,"active_days":18,"late_payments":1}' \
+            'http://127.0.0.1:8000/predict?version=v2' |
+            python3 -c 'import json, sys; r = json.load(sys.stdin); assert r["model_version"] == "v2" and r["request_id"]; print(r)'
+          curl -fsS 'http://127.0.0.1:5000/api/2.0/mlflow/registered-models/get?name=ModelServe' |
+            python3 -c 'import json, sys; a = json.load(sys.stdin)["registered_model"]["aliases"]; assert {"release-v1", "release-v2"} <= {v["alias"] for v in a}; print(a)'
+          sudo -n docker image tag "$image" modelserve:local
