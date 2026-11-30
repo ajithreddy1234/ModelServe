@@ -4,7 +4,6 @@ import json
 
 import mlflow
 from mlflow import MlflowClient
-from mlflow.exceptions import MlflowException
 
 from model import Bundle, Features, ROOT, VERSIONS
 
@@ -26,14 +25,13 @@ def main():
         folder = ROOT / version
         meta = json.loads((folder / "bundle.json").read_text())
         digest = hashlib.sha256((folder / "weights.pt").read_bytes() + (folder / "bundle.json").read_bytes()).hexdigest()
-        try:
-            current = client.get_model_version_by_alias("ModelServe", alias)
-        except MlflowException as exc:
-            if exc.error_code != "RESOURCE_DOES_NOT_EXIST":
-                raise
-        else:
-            if current.tags.get("bundle_sha256") == digest:
-                continue
+        registered = client.search_registered_models("name = 'ModelServe'")
+        if registered:
+            number = client.get_registered_model("ModelServe").aliases.get(alias)
+            if number:
+                current = client.get_model_version("ModelServe", number)
+                if current.tags.get("bundle_sha256") == digest:
+                    continue
         with mlflow.start_run(run_name=version) as run:
             mlflow.log_params(meta["params"])
             mlflow.log_metrics(meta["metrics"])
