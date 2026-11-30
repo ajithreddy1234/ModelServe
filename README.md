@@ -99,9 +99,11 @@ The training command replaces both local bundles. The registry test uses tempora
 
 ## Optional EC2 deployment
 
-Use a Linux x86-64 instance with Docker Engine, the Compose plugin, curl and disk space for the image and database. Give the deploy user Docker access. Create ~/modelserve and its .env using the password command above. For a private GHCR image, sign in to ghcr.io on the instance using a package-read credential. Keep SSH restricted to authorized deployment access. The stack binds API and MLflow to loopback; use SSH port forwarding for an interview demo.
+Use a Linux x86-64 EC2 instance with Docker Engine, the Compose plugin, curl, Python 3 and enough disk and memory to run the stack. Create `~/modelserve` and its `.env` using the password command above. Keep the same password for the existing PostgreSQL volume.
 
-Configure repository secrets EC2_HOST, EC2_USER, EC2_SSH_KEY and EC2_KNOWN_HOSTS (the verified SSH host public key line). Set repository variable DEPLOY_EC2=true and allow the workflow to publish GitHub packages. A successful main-branch push or manual workflow dispatch sends the tested image to GHCR tagged with the commit SHA. The deploy job copies the Compose file, pulls that image, recreates services, waits for registration and calls /ready and /predict over SSH. The EC2 instance retains its database and registry volumes. To roll back, set API_IMAGE to an earlier published SHA and run docker compose up -d --no-build with that environment setting.
+In the private GitHub repository, open **Settings → Actions → Runners → New self-hosted runner** and select **Linux / x64**. Run the displayed setup commands on the EC2 host as the user who owns `~/modelserve`. Add `--labels modelserve-ec2` to the configuration command. The runner user needs noninteractive sudo access to Docker. Keep the runner dedicated to this private repository and run only trusted workflows there. Follow GitHub's service setup if it should remain online after the SSH session ends.
+
+Set the repository Actions variable `DEPLOY_EC2` to `true`. A push to `main` or a manual run of **Test and build** on `main` builds and tests on a GitHub-hosted runner. The EC2 runner downloads that tested image, starts the stack and verifies API readiness, a v2 prediction and both MLflow aliases. PostgreSQL and MLflow data remain in their existing volumes. API and MLflow ports bind to loopback, so use SSH port forwarding for a browser demo.
 
 ## Two-minute interview demo
 
