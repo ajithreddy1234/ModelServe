@@ -1,0 +1,47 @@
+x-runtime: &runtime
+  image: ${API_IMAGE:-modelserve:local}
+  build: .
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: modelserve
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: modelserve
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U modelserve -d modelserve"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  mlflow:
+    <<: *runtime
+    command: ["mlflow","server","--host","0.0.0.0","--port","5000","--backend-store-uri","sqlite:////data/tracking.db","--artifacts-destination","/data/artifacts","--serve-artifacts","--workers","1"]
+    volumes:
+      - tracking-data:/data
+    ports: ["127.0.0.1:5000:5000"]
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:5000/health')"]
+      interval: 4s
+      timeout: 3s
+      retries: 45
+  register:
+    <<: *runtime
+    environment:
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    command: ["python","register.py"]
+    depends_on:
+      mlflow:
+        condition: service_healthy
+  api:
+    <<: *runtime
+    environment:
+      DATABASE_URL: postgresql+psycopg2://modelserve:${POSTGRES_PASSWORD}@postgres/modelserve
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+volumes:
+  postgres-data:
+  tracking-data:

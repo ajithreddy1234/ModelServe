@@ -1,0 +1,80 @@
+{
+  "version": "v2",
+  "features": [
+    "tenure_months",
+    "monthly_spend",
+    "support_tickets",
+    "active_days",
+    "late_payments"
+  ],
+  "schema": {
+    "additionalProperties": false,
+    "properties": {
+      "tenure_months": {
+        "maximum": 120.0,
+        "minimum": 0.0,
+        "title": "Tenure Months",
+        "type": "number"
+      },
+      "monthly_spend": {
+        "maximum": 5000.0,
+        "minimum": 0.0,
+        "title": "Monthly Spend",
+        "type": "number"
+      },
+      "support_tickets": {
+        "maximum": 100,
+        "minimum": 0,
+        "title": "Support Tickets",
+        "type": "integer"
+      },
+      "active_days": {
+        "maximum": 30,
+        "minimum": 0,
+        "title": "Active Days",
+        "type": "integer"
+      },
+      "late_payments": {
+        "maximum": 24,
+        "minimum": 0,
+        "title": "Late Payments",
+        "type": "integer"
+      }
+    },
+    "required": [
+      "tenure_months",
+      "monthly_spend",
+      "support_tickets",
+      "active_days",
+      "late_payments"
+    ],
+    "title": "Features",
+    "type": "object"
+  },
+  "mean": [
+    49.236111111111114,
+    204.32919540632662,
+    1.9583333333333333,
+    15.111666666666666,
+    1.0316666666666667
+  ],
+  "scale": [
+    29.1871799556831,
+    114.2531356205053,
+    1.4126167601692698,
+    8.958811770169847,
+    0.9992205295462346
+  ],
+  "threshold": 0.5,
+  "params": {
+    "width": 16,
+    "lr": 0.012,
+    "epochs": 80,
+    "seed": 42
+  },
+  "metrics": {
+    "accuracy": 0.72,
+    "f1": 0.654320987654321,
+    "auc": 0.7726914591868894
+  }
+}
