@@ -22,11 +22,12 @@ def main():
     mlflow.set_experiment("churn-training")
     client = MlflowClient()
     for version in VERSIONS:
+        alias = f"release-{version}"
         folder = ROOT / version
         meta = json.loads((folder / "bundle.json").read_text())
         digest = hashlib.sha256((folder / "weights.pt").read_bytes() + (folder / "bundle.json").read_bytes()).hexdigest()
         try:
-            current = client.get_model_version_by_alias("ModelServe", version)
+            current = client.get_model_version_by_alias("ModelServe", alias)
         except MlflowException as exc:
             if exc.error_code != "RESOURCE_DOES_NOT_EXIST":
                 raise
@@ -40,7 +41,7 @@ def main():
                                     code_paths=["model.py", "register.py"], pip_requirements="requirements.txt")
             entry = mlflow.register_model(f"runs:/{run.info.run_id}/model", "ModelServe")
             client.set_model_version_tag("ModelServe", entry.version, "bundle_sha256", digest)
-            client.set_registered_model_alias("ModelServe", version, entry.version)
+            client.set_registered_model_alias("ModelServe", alias, entry.version)
 
 
 if __name__ == "__main__":

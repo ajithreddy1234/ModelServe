@@ -19,6 +19,6 @@ def test_registry(tmp_path, monkeypatch):
     client = mlflow.MlflowClient()
     assert len(client.search_model_versions("name='ModelServe'")) == 2
     for version in VERSIONS:
-        loaded = mlflow.pyfunc.load_model(f"models:/ModelServe@{version}")
+        loaded = mlflow.pyfunc.load_model(f"models:/ModelServe@release-{version}")
         expected, _ = Bundle(ROOT/version).predict(Features(**SAMPLE))
         assert loaded.predict(pd.DataFrame([SAMPLE]))[0] == pytest.approx(expected)

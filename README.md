@@ -13,7 +13,7 @@ docker compose up --build -d
 docker compose logs -f register  # finishes after registering both versions
 ```
 
-Open http://localhost:8000/docs for the interactive API and http://localhost:5000 for MLflow. Under Experiments, open churn-training to compare runs. Under Models, open ModelServe and inspect aliases v1 and v2. The register container exiting successfully is expected. Persistent volumes retain request history, MLflow metadata and model artifacts across restarts. Use `docker compose down` to stop.
+Open http://localhost:8000/docs for the interactive API and http://localhost:5000 for MLflow. Under Experiments, open churn-training to compare runs. Under Models, open ModelServe and inspect aliases release-v1 and release-v2. The register container exiting successfully is expected. Persistent volumes retain request history, MLflow metadata and model artifacts across restarts. Use `docker compose down` to stop.
 
 ```sh
 base=http://localhost:8000
@@ -57,7 +57,7 @@ Client ----> FastAPI validation ----> ordered features ----> saved scaler
 | model.py | Defines the strict five-field contract, neural network and bundle loader. The loader checks schema compatibility, loads weights on CPU and reapplies training feature order and scaling. |
 | train.py | Generates reproducible noisy labels, fits the scaler on 1,800 training rows and evaluates both models on the same 600 held-out rows. Each network uses Adam and binary cross entropy with logits. |
 | bundles/v1 and bundles/v2 | Each weights.pt contains a state dictionary. Each bundle.json contains fitted means/scales, ordered fields, input schema, hyperparameters, evaluation metrics and decision threshold. Together they are the release unit. |
-| register.py | Logs training parameters and measured metrics for each bundle and packages a loadable MLflow Python model with the bundle. Registry aliases map v1/v2 to registry-generated version numbers. A digest prevents repeat publication of identical current aliases in sequential runs. |
+| register.py | Logs training parameters and measured metrics for each bundle and packages a loadable MLflow Python model with the bundle. Registry aliases release-v1/release-v2 map the API versions to registry-generated version numbers. A digest prevents repeat publication of identical current aliases in sequential runs. |
 | api.py | Loads the approved bundles once, uses eval mode and inference_mode for each prediction, runs a smoke input for readiness, and records request outcomes including validation failures. |
 | database.py | Defines the SQLAlchemy request table and computes percentiles and rates in PostgreSQL. |
 | test_api.py | Exercises FastAPI with actual bundles and SQL writes. Fixed reference probabilities check scaling, feature order and version selection. |
